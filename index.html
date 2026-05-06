@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <title>Budget</title>
+  <meta name="theme-color" content="#1c1b19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Budget" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink:        '#262624',
+            'ink-deep': '#1c1b19',
+            panel:      '#30302e',
+            rail:       '#3d3c39',
+            line:       '#3d3c39',
+            'ink-text': '#f0eee6',
+            'ink-mute': '#a8a29e',
+            'ink-faint':'#6e6a63',
+            accent:        '#c96442',
+            'accent-press':'#a85535',
+            'accent-soft': '#e8a282',
+            pos: '#6ba368',
+            neg: '#d87760'
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/dexie@4.0.10/dist/dexie.js"></script>
+  <style>
+    html, body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding-top: env(safe-area-inset-top);
+      background: #262624;
+    }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input, select, textarea, button { font-size: 16px; color-scheme: dark; }
+    .nav-active { color: #c96442; }
+    .nav-inactive { color: #8a857d; }
+    [data-modal] { animation: slideUp 0.2s ease-out; }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    /* native month picker overlay */
+    .month-picker-input {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer;
+      width: 100%; height: 100%; border: 0; padding: 0;
+    }
+  </style>
+</head>
+<body class="bg-ink text-ink-text min-h-screen">
+  <main id="app" class="pb-28"></main>
+
+  <nav id="nav" class="fixed bottom-0 left-0 right-0 bg-ink-deep border-t border-line grid grid-cols-5 z-40"
+       style="padding-bottom: env(safe-area-inset-bottom)">
+    <button data-route="dashboard" class="nav-btn flex flex-col items-center py-2 gap-0.5 text-[11px]">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/></svg>
+      <span>Home</span>
+    </button>
+    <button data-route="transactions" class="nav-btn flex flex-col items-center py-2 gap-0.5 text-[11px]">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+      <span>List</span>
+    </button>
+    <button data-route="add" class="nav-btn flex flex-col items-center py-2 gap-0.5 text-[11px]">
+      <span class="w-11 h-11 -mt-3 rounded-full bg-accent text-white flex items-center justify-center shadow-lg">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </span>
+      <span class="mt-0.5">Add</span>
+    </button>
+    <button data-route="investments" class="nav-btn flex flex-col items-center py-2 gap-0.5 text-[11px]">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+      <span>Invest</span>
+    </button>
+    <button data-route="settings" class="nav-btn flex flex-col items-center py-2 gap-0.5 text-[11px]">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      <span>More</span>
+    </button>
+  </nav>
+
+  <div id="modal-root"></div>
+
+<script>
+// ============== DATABASE ==============
+const db = new Dexie('budget');
+db.version(1).stores({
+  transactions: '++id, type, category, date',
+  investments: '++id, name',
+  valuations: '++id, investmentId, date'
+});
+
+// ============== STATE ==============
+const state = {
+  route: 'dashboard',
+  selectedMonth: monthKey(new Date()),
+  editingTxnId: null,
+  selectedInvestmentId: null
+};
+
+// ============== HELPERS ==============
+function monthKey(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function monthLabel(key) {
+  const [y, m] = key.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+function monthShort(key) {
+  const [y, m] = key.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+}
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function fmt(n) {
+  const sign = n < 0 ? '-' : '';
+  return sign + '₨ ' + Math.abs(Math.round(n)).toLocaleString('en-PK');
+}
+function fmtShort(n) {
+  const a = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (a >= 10_000_000) return sign + '₨' + (a/10_000_000).toFixed(1) + 'Cr';
+  if (a >= 100_000) return sign + '₨' + (a/100_000).toFixed(1) + 'L';
+  if (a >= 1_000) return sign + '₨' + (a/1_000).toFixed(1) + 'k';
+  return sign + '₨' + Math.round(a);
+}
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function changeMonth(delta) {
+  const [y, m] = state.selectedMonth.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  state.selectedMonth = monthKey(d);
+  render();
+}
+function onMonthPicked(value) {
+  if (value) { state.selectedMonth = value; render(); }
+}
+
+async function getMonthRangeTotals(month) {
+  const [y, m] = month.split('-').map(Number);
+  const start = new Date(y, m - 1, 1).toISOString().slice(0, 10);
+  const end   = new Date(y, m,     1).toISOString().slice(0, 10);
+  const txns = await db.transactions.where('date').between(start, end, true, false).toArray();
+  const income  = txns.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const expense = txns.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  return { txns, income, expense };
+}
+
+async function getMonthlySeries(numMonths = 6) {
+  const out = [];
+  const [yy, mm] = state.selectedMonth.split('-').map(Number);
+  for (let i = numMonths - 1; i >= 0; i--) {
+    const d = new Date(yy, mm - 1 - i, 1);
+    const key = monthKey(d);
+    const { income, expense } = await getMonthRangeTotals(key);
+    out.push({ key, label: d.toLocaleDateString('en-US', { month: 'short' }), income, expense });
+  }
+  return out;
+}
+
+// ============== ROUTER ==============
+function go(route, opts = {}) {
+  state.route = route;
+  Object.assign(state, opts);
+  window.scrollTo(0, 0);
+  render();
+}
+
+// ============== RENDER ==============
+async function render() {
+  const app = document.getElementById('app');
+  let html = '';
+  try {
+    switch (state.route) {
+      case 'dashboard':    html = await renderDashboard(); break;
+      case 'transactions': html = await renderTransactions(); break;
+      case 'add':          html = renderTxnForm(null); break;
+      case 'edit':         html = await renderEditTxn(); break;
+      case 'investments':  html = await renderInvestments(); break;
+      case 'investment':   html = await renderInvestmentDetail(); break;
+      case 'addInvestment':html = renderInvestmentForm(null); break;
+      case 'editInvestment':html = await renderEditInvestment(); break;
+      case 'settings':     html = renderSettings(); break;
+      default:             html = '<p class="p-4">Not found</p>';
+    }
+  } catch (e) {
+    console.error(e);
+    html = '<div class="p-4 text-neg">Error: ' + escapeHtml(e.message) + '</div>';
+  }
+  app.innerHTML = html;
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    const r = btn.dataset.route;
+    const active =
+      r === state.route ||
+      (r === 'transactions' && (state.route === 'edit')) ||
+      (r === 'investments' && ['investment','addInvestment','editInvestment'].includes(state.route));
+    btn.classList.toggle('nav-active', active);
+    btn.classList.toggle('nav-inactive', !active);
+  });
+  if (state.route === 'add' || state.route === 'edit') updateCatSuggestions();
+}
+
+// ============== MONTH SWITCHER ==============
+function monthSwitcher(month, opts = {}) {
+  const dark = opts.dark; // true on hero/header areas
+  const arrowBg = dark ? 'bg-rail/70' : 'bg-rail';
+  const labelCls = opts.compact ? 'text-sm font-medium min-w-[110px] text-center' : 'text-xl font-semibold';
+  return `
+    <div class="flex items-center gap-2">
+      <button onclick="changeMonth(-1)" class="w-8 h-8 rounded-full ${arrowBg} active:opacity-70 flex items-center justify-center text-lg leading-none">&lsaquo;</button>
+      <div class="relative px-2">
+        <span class="${labelCls} block">${opts.compact ? monthLabel(month) : monthLabel(month)}</span>
+        <input type="month" value="${month}" onchange="onMonthPicked(this.value)" class="month-picker-input" aria-label="Pick month" />
+      </div>
+      <button onclick="changeMonth(1)" class="w-8 h-8 rounded-full ${arrowBg} active:opacity-70 flex items-center justify-center text-lg leading-none">&rsaquo;</button>
+    </div>
+  `;
+}
+
+// ============== CHART (last 6 months) ==============
+function renderChart(data) {
+  if (data.length === 0 || data.every(d => d.income === 0 && d.expense === 0)) {
+    return '<p class="text-sm text-ink-faint text-center py-6">No data yet — add transactions to see the chart</p>';
+  }
+  const maxV = Math.max(1, ...data.flatMap(d => [d.income, d.expense]));
+  const W = 320, H = 140, pad = 8;
+  const groupCount = data.length;
+  const stride = (W - pad * 2) / groupCount;
+  const barW = Math.min(14, (stride - 6) / 2);
+  const gap = 3;
+
+  const bars = data.map((d, i) => {
+    const cx = pad + stride * i + stride / 2;
+    const ih = (d.income / maxV) * H;
+    const eh = (d.expense / maxV) * H;
+    const ix = cx - barW - gap / 2;
+    const ex = cx + gap / 2;
+    const isCurrent = d.key === state.selectedMonth;
+    return `
+      <g>
+        ${isCurrent ? `<rect x="${cx - stride/2 + 2}" y="0" width="${stride - 4}" height="${H + 18}" rx="6" fill="#3d3c39" opacity="0.5"/>` : ''}
+        <rect x="${ix}" y="${H - ih}" width="${barW}" height="${Math.max(ih, d.income > 0 ? 2 : 0)}" fill="#6ba368" rx="2"/>
+        <rect x="${ex}" y="${H - eh}" width="${barW}" height="${Math.max(eh, d.expense > 0 ? 2 : 0)}" fill="#d87760" rx="2"/>
+        <text x="${cx}" y="${H + 14}" font-size="10" text-anchor="middle" fill="${isCurrent ? '#f0eee6' : '#a8a29e'}" font-weight="${isCurrent ? '600' : '400'}">${d.label}</text>
+      </g>`;
+  }).join('');
+
+  return `
+    <svg viewBox="0 0 ${W} ${H + 22}" class="w-full" style="height: 170px">
+      <line x1="${pad}" y1="${H}" x2="${W - pad}" y2="${H}" stroke="#3d3c39" stroke-width="1"/>
+      ${bars}
+    </svg>
+    <div class="flex gap-4 justify-center text-xs text-ink-mute mt-1">
+      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:#6ba368"></span> Income</span>
+      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:#d87760"></span> Spent</span>
+    </div>
+  `;
+}
+
+// ============== DASHBOARD ==============
+async function renderDashboard() {
+  const month = state.selectedMonth;
+  const { txns, income, expense } = await getMonthRangeTotals(month);
+  const net = income - expense;
+
+  const byCategory = {};
+  txns.filter(t => t.type === 'expense').forEach(t => {
+    byCategory[t.category] = (byCategory[t.category] || 0) + t.amount;
+  });
+  const cats = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+
+  const investments = await db.investments.toArray();
+  const totalInvested = investments.reduce((s, i) => s + (i.invested || 0), 0);
+  const totalCurrent  = investments.reduce((s, i) => s + (i.currentValue ?? i.invested ?? 0), 0);
+  const gain = totalCurrent - totalInvested;
+
+  const series = await getMonthlySeries(6);
+
+  return `
+    <header class="bg-ink-deep p-5 pb-6 border-b border-line">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-[11px] text-ink-mute uppercase tracking-wider">Month</p>
+          <div class="relative inline-block">
+            <h1 class="text-xl font-semibold">${monthLabel(month)}</h1>
+            <input type="month" value="${month}" onchange="onMonthPicked(this.value)" class="month-picker-input" aria-label="Pick month" />
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="changeMonth(-1)" class="w-9 h-9 rounded-full bg-rail active:opacity-70 flex items-center justify-center text-lg leading-none">&lsaquo;</button>
+          <button onclick="changeMonth(1)"  class="w-9 h-9 rounded-full bg-rail active:opacity-70 flex items-center justify-center text-lg leading-none">&rsaquo;</button>
+        </div>
+      </div>
+      <div class="mt-5">
+        <p class="text-[11px] text-ink-mute uppercase tracking-wider">Net this month</p>
+        <p class="text-3xl font-bold ${net >= 0 ? 'text-pos' : 'text-neg'}">${fmt(net)}</p>
+      </div>
+    </header>
+
+    <div class="p-4 grid grid-cols-2 gap-3 -mt-4">
+      <div class="bg-panel rounded-xl p-3.5 border border-line">
+        <p class="text-[10px] text-ink-mute uppercase tracking-wider">Income</p>
+        <p class="text-lg font-semibold text-pos mt-1 tabular-nums">${fmt(income)}</p>
+      </div>
+      <div class="bg-panel rounded-xl p-3.5 border border-line">
+        <p class="text-[10px] text-ink-mute uppercase tracking-wider">Spent</p>
+        <p class="text-lg font-semibold text-neg mt-1 tabular-nums">${fmt(expense)}</p>
+      </div>
+    </div>
+
+    <div class="px-4">
+      <div class="bg-panel rounded-xl p-4 border border-line">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">Last 6 months</h2>
+          <span class="text-xs text-ink-mute">income vs spent</span>
+        </div>
+        ${renderChart(series)}
+      </div>
+    </div>
+
+    <div class="p-4">
+      <div class="bg-panel rounded-xl p-4 border border-line">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold">Spending by category</h2>
+          <span class="text-xs text-ink-mute">${cats.length} ${cats.length === 1 ? 'category' : 'categories'}</span>
+        </div>
+        ${cats.length === 0
+          ? '<p class="text-sm text-ink-faint py-6 text-center">No expenses this month</p>'
+          : cats.map(([cat, amt]) => `
+            <div class="py-2">
+              <div class="flex justify-between text-sm mb-1">
+                <span class="truncate pr-2">${escapeHtml(cat)}</span>
+                <span class="font-medium tabular-nums">${fmt(amt)}</span>
+              </div>
+              <div class="h-1.5 bg-rail rounded-full overflow-hidden">
+                <div class="h-full bg-accent" style="width: ${expense ? (amt/expense*100).toFixed(1) : 0}%"></div>
+              </div>
+            </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="px-4">
+      <div class="bg-panel rounded-xl p-4 border border-line">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">Investments</h2>
+          <button onclick="go('investments')" class="text-xs text-accent font-medium">View all</button>
+        </div>
+        ${investments.length === 0
+          ? '<p class="text-sm text-ink-faint py-4 text-center">No investments yet</p>'
+          : `<div class="grid grid-cols-2 gap-3 mt-2">
+              <div>
+                <p class="text-[10px] text-ink-mute uppercase tracking-wider">Invested</p>
+                <p class="text-lg font-semibold tabular-nums">${fmt(totalInvested)}</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-ink-mute uppercase tracking-wider">Current</p>
+                <p class="text-lg font-semibold tabular-nums">${fmt(totalCurrent)}</p>
+              </div>
+            </div>
+            <p class="mt-3 text-sm font-medium ${gain >= 0 ? 'text-pos' : 'text-neg'}">
+              ${gain >= 0 ? '+' : ''}${fmt(gain)}${totalInvested > 0 ? ` (${(gain/totalInvested*100).toFixed(1)}%)` : ''}
+            </p>`}
+      </div>
+    </div>
+
+    ${txns.length > 0 ? `
+    <div class="p-4">
+      <div class="bg-panel rounded-xl p-4 border border-line">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">Recent activity</h2>
+          <button onclick="go('transactions')" class="text-xs text-accent font-medium">See all</button>
+        </div>
+        ${txns.slice().sort((a,b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, 5).map(txnRow).join('')}
+      </div>
+    </div>` : ''}
+  `;
+}
+
+function txnRow(t) {
+  const sign = t.type === 'income' ? '+' : '-';
+  const color = t.type === 'income' ? 'text-pos' : 'text-neg';
+  return `
+    <button onclick="go('edit', { editingTxnId: ${t.id} })" class="w-full flex items-center justify-between py-2.5 border-b border-line last:border-0 active:bg-rail/40 -mx-1 px-1 rounded">
+      <div class="text-left min-w-0">
+        <p class="text-sm font-medium truncate">${escapeHtml(t.category)}</p>
+        <p class="text-[11px] text-ink-mute">${t.date}${t.note ? ' &middot; ' + escapeHtml(t.note) : ''}</p>
+      </div>
+      <p class="text-sm font-semibold tabular-nums ${color} pl-2">${sign}${fmt(t.amount).replace('-','')}</p>
+    </button>`;
+}
+
+// ============== TRANSACTIONS LIST ==============
+async function renderTransactions() {
+  const month = state.selectedMonth;
+  const { txns: raw } = await getMonthRangeTotals(month);
+  const txns = raw.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+  const groups = {};
+  for (const t of txns) (groups[t.date] = groups[t.date] || []).push(t);
+  const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+
+  return `
+    <header class="bg-ink-deep border-b border-line p-4 sticky top-0 z-30">
+      <div class="flex items-center justify-between">
+        <h1 class="text-lg font-semibold">Transactions</h1>
+        <div class="flex items-center gap-2">
+          <button onclick="changeMonth(-1)" class="w-8 h-8 rounded-full bg-rail active:opacity-70 flex items-center justify-center text-lg leading-none">&lsaquo;</button>
+          <div class="relative">
+            <span class="text-sm font-medium min-w-[120px] text-center block px-2">${monthLabel(month)}</span>
+            <input type="month" value="${month}" onchange="onMonthPicked(this.value)" class="month-picker-input" aria-label="Pick month" />
+          </div>
+          <button onclick="changeMonth(1)"  class="w-8 h-8 rounded-full bg-rail active:opacity-70 flex items-center justify-center text-lg leading-none">&rsaquo;</button>
+        </div>
+      </div>
+    </header>
+    <div class="p-4 space-y-4">
+      ${txns.length === 0
+        ? '<p class="text-sm text-ink-faint text-center py-12">No transactions in this month</p>'
+        : sortedDates.map(date => `
+          <div class="bg-panel rounded-xl border border-line overflow-hidden">
+            <div class="px-4 pt-3 pb-1 text-xs uppercase tracking-wider text-ink-mute">${date}</div>
+            <div class="px-4 pb-2">
+              ${groups[date].map(txnRow).join('')}
+            </div>
+          </div>`).join('')}
+    </div>
+  `;
+}
+
+// ============== ADD / EDIT TRANSACTION ==============
+async function getKnownCategories(type) {
+  const all = await db.transactions.where('type').equals(type).toArray();
+  const set = new Set();
+  for (const t of all) set.add(t.category);
+  return [...set].sort();
+}
+
+async function renderEditTxn() {
+  const t = await db.transactions.get(state.editingTxnId);
+  if (!t) { go('transactions'); return ''; }
+  return renderTxnForm(t);
+}
+
+function renderTxnForm(t) {
+  const isEdit = !!t;
+  const type = t?.type || 'expense';
+  return `
+    <header class="bg-ink-deep border-b border-line p-4 flex items-center gap-3">
+      <button onclick="go(${isEdit ? "'transactions'" : "'dashboard'"})" class="text-accent text-sm">&larr; Back</button>
+      <h1 class="text-lg font-semibold">${isEdit ? 'Edit' : 'New'} transaction</h1>
+    </header>
+    <form id="txn-form" class="p-4 space-y-4" onsubmit="return saveTxn(event, ${isEdit ? t.id : 'null'})">
+      <div class="grid grid-cols-2 bg-panel border border-line rounded-xl p-1">
+        <label class="relative cursor-pointer">
+          <input type="radio" name="type" value="expense" ${type === 'expense' ? 'checked' : ''} class="peer sr-only" onchange="updateCatSuggestions()" />
+          <span class="block text-center py-2 rounded-lg text-sm font-medium peer-checked:bg-rail peer-checked:text-neg">Expense</span>
+        </label>
+        <label class="relative cursor-pointer">
+          <input type="radio" name="type" value="income" ${type === 'income' ? 'checked' : ''} class="peer sr-only" onchange="updateCatSuggestions()" />
+          <span class="block text-center py-2 rounded-lg text-sm font-medium peer-checked:bg-rail peer-checked:text-pos">Income</span>
+        </label>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Amount (PKR)</label>
+        <input name="amount" type="number" inputmode="decimal" step="0.01" min="0" required
+               value="${t?.amount ?? ''}" placeholder="0"
+               class="w-full text-2xl font-semibold bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Category</label>
+        <input name="category" type="text" required list="cat-list"
+               value="${escapeHtml(t?.category || '')}" placeholder="e.g. Groceries, Salary"
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+        <datalist id="cat-list"></datalist>
+        <div id="cat-chips" class="mt-2 flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Date</label>
+        <input name="date" type="date" required value="${t?.date || todayISO()}"
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Note (optional)</label>
+        <input name="note" type="text" value="${escapeHtml(t?.note || '')}" placeholder="anything to remember"
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+      </div>
+
+      <div class="pt-2 space-y-2">
+        <button type="submit" class="w-full bg-accent active:bg-accent-press text-white font-semibold py-3.5 rounded-xl">${isEdit ? 'Save changes' : 'Add transaction'}</button>
+        ${isEdit ? `<button type="button" onclick="deleteTxn(${t.id})" class="w-full text-neg active:bg-neg/10 font-medium py-3 rounded-xl">Delete</button>` : ''}
+      </div>
+    </form>
+  `;
+}
+
+async function updateCatSuggestions() {
+  const form = document.getElementById('txn-form');
+  if (!form) return;
+  const type = form.elements.type.value;
+  const cats = await getKnownCategories(type);
+  document.getElementById('cat-list').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">`).join('');
+  const chips = document.getElementById('cat-chips');
+  chips.innerHTML = cats.slice(0, 8).map(c => `
+    <button type="button" onclick="document.querySelector('[name=category]').value='${escapeHtml(c).replace(/'/g, "\\'")}'"
+            class="text-xs bg-rail active:opacity-70 rounded-full px-3 py-1.5 text-ink-text">${escapeHtml(c)}</button>`).join('');
+}
+
+async function saveTxn(e, id) {
+  e.preventDefault();
+  const f = e.target;
+  const data = {
+    type: f.elements.type.value,
+    amount: parseFloat(f.elements.amount.value),
+    category: f.elements.category.value.trim(),
+    date: f.elements.date.value,
+    note: f.elements.note.value.trim()
+  };
+  if (!data.category || !(data.amount > 0)) return false;
+  if (id) await db.transactions.update(id, data);
+  else    await db.transactions.add(data);
+  go('dashboard');
+  return false;
+}
+
+async function deleteTxn(id) {
+  if (!confirm('Delete this transaction?')) return;
+  await db.transactions.delete(id);
+  go('transactions');
+}
+
+// ============== INVESTMENTS ==============
+async function renderInvestments() {
+  const items = await db.investments.toArray();
+  const totalInvested = items.reduce((s, i) => s + (i.invested || 0), 0);
+  const totalCurrent  = items.reduce((s, i) => s + (i.currentValue ?? i.invested ?? 0), 0);
+  const gain = totalCurrent - totalInvested;
+
+  return `
+    <header class="bg-ink-deep p-5 pb-6 border-b border-line">
+      <h1 class="text-xl font-semibold">Investments</h1>
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <p class="text-[11px] text-ink-mute uppercase tracking-wider">Total invested</p>
+          <p class="text-xl font-semibold tabular-nums">${fmt(totalInvested)}</p>
+        </div>
+        <div>
+          <p class="text-[11px] text-ink-mute uppercase tracking-wider">Current value</p>
+          <p class="text-xl font-semibold tabular-nums">${fmt(totalCurrent)}</p>
+        </div>
+      </div>
+      ${items.length > 0 ? `<p class="mt-3 text-sm font-medium ${gain >= 0 ? 'text-pos' : 'text-neg'}">
+        ${gain >= 0 ? '+' : ''}${fmt(gain)}${totalInvested > 0 ? ` (${(gain/totalInvested*100).toFixed(1)}%)` : ''}
+      </p>` : ''}
+    </header>
+
+    <div class="p-4 -mt-4 space-y-3">
+      ${items.length === 0
+        ? '<p class="text-sm text-ink-faint text-center py-12">No investments yet. Add one below.</p>'
+        : items.map(inv => {
+            const cur = inv.currentValue ?? inv.invested ?? 0;
+            const g = cur - (inv.invested || 0);
+            const pct = inv.invested ? (g / inv.invested * 100) : 0;
+            return `
+              <button onclick="go('investment', { selectedInvestmentId: ${inv.id} })" class="w-full text-left bg-panel border border-line rounded-xl p-4 active:bg-rail/40">
+                <div class="flex items-center justify-between">
+                  <div class="min-w-0">
+                    <p class="font-semibold truncate">${escapeHtml(inv.name)}</p>
+                    <p class="text-xs text-ink-mute">${escapeHtml(inv.type || '')}</p>
+                  </div>
+                  <div class="text-right pl-2">
+                    <p class="font-semibold tabular-nums">${fmt(cur)}</p>
+                    <p class="text-xs ${g >= 0 ? 'text-pos' : 'text-neg'} font-medium">
+                      ${g >= 0 ? '+' : ''}${fmt(g)}${inv.invested ? ` &middot; ${pct.toFixed(1)}%` : ''}
+                    </p>
+                  </div>
+                </div>
+              </button>`;
+          }).join('')}
+
+      <button onclick="go('addInvestment')" class="w-full bg-accent active:bg-accent-press text-white font-semibold py-3.5 rounded-xl mt-2">
+        + Add investment
+      </button>
+    </div>
+  `;
+}
+
+async function renderInvestmentDetail() {
+  const inv = await db.investments.get(state.selectedInvestmentId);
+  if (!inv) { go('investments'); return ''; }
+  const valuations = (await db.valuations.where('investmentId').equals(inv.id).toArray())
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const cur = inv.currentValue ?? inv.invested ?? 0;
+  const gain = cur - (inv.invested || 0);
+
+  return `
+    <header class="bg-ink-deep p-5 border-b border-line">
+      <button onclick="go('investments')" class="text-accent-soft text-sm">&larr; Back</button>
+      <h1 class="text-xl font-semibold mt-2">${escapeHtml(inv.name)}</h1>
+      <p class="text-xs text-ink-mute">${escapeHtml(inv.type || '')}</p>
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <p class="text-[11px] text-ink-mute uppercase tracking-wider">Invested</p>
+          <p class="text-lg font-semibold tabular-nums">${fmt(inv.invested || 0)}</p>
+        </div>
+        <div>
+          <p class="text-[11px] text-ink-mute uppercase tracking-wider">Current</p>
+          <p class="text-lg font-semibold tabular-nums">${fmt(cur)}</p>
+        </div>
+      </div>
+      <p class="mt-2 text-sm font-medium ${gain >= 0 ? 'text-pos' : 'text-neg'}">
+        ${gain >= 0 ? '+' : ''}${fmt(gain)}${inv.invested ? ` (${(gain/inv.invested*100).toFixed(1)}%)` : ''}
+      </p>
+    </header>
+
+    <div class="p-4 space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="go('editInvestment', { selectedInvestmentId: ${inv.id} })" class="bg-panel border border-line active:bg-rail font-medium py-2.5 rounded-xl text-sm">Edit details</button>
+        <button onclick="openValuationDialog(${inv.id})" class="bg-accent active:bg-accent-press text-white font-semibold py-2.5 rounded-xl text-sm">Update value</button>
+      </div>
+
+      <div class="bg-panel border border-line rounded-xl p-4">
+        <h2 class="font-semibold mb-2">Value history</h2>
+        ${valuations.length === 0
+          ? '<p class="text-sm text-ink-faint py-4 text-center">No updates yet</p>'
+          : valuations.map((v, i) => {
+              const prev = valuations[i + 1]?.value ?? inv.invested ?? v.value;
+              const delta = v.value - prev;
+              return `
+                <div class="flex items-center justify-between py-2 border-b border-line last:border-0">
+                  <div>
+                    <p class="text-sm font-medium">${v.date}</p>
+                    ${v.note ? `<p class="text-[11px] text-ink-mute">${escapeHtml(v.note)}</p>` : ''}
+                  </div>
+                  <div class="text-right">
+                    <p class="text-sm font-semibold tabular-nums">${fmt(v.value)}</p>
+                    <p class="text-[11px] ${delta >= 0 ? 'text-pos' : 'text-neg'}">${delta >= 0 ? '+' : ''}${fmt(delta)}</p>
+                  </div>
+                  <button onclick="deleteValuation(${v.id}, ${inv.id})" class="ml-3 text-ink-faint active:text-neg text-xs">&times;</button>
+                </div>`;
+            }).join('')}
+      </div>
+
+      <button onclick="deleteInvestment(${inv.id})" class="w-full text-neg active:bg-neg/10 font-medium py-3 rounded-xl">Delete investment</button>
+    </div>
+  `;
+}
+
+async function renderEditInvestment() {
+  const inv = await db.investments.get(state.selectedInvestmentId);
+  if (!inv) { go('investments'); return ''; }
+  return renderInvestmentForm(inv);
+}
+
+function renderInvestmentForm(inv) {
+  const isEdit = !!inv;
+  return `
+    <header class="bg-ink-deep border-b border-line p-4 flex items-center gap-3">
+      <button onclick="go(${isEdit ? "'investment'" : "'investments'"})" class="text-accent text-sm">&larr; Back</button>
+      <h1 class="text-lg font-semibold">${isEdit ? 'Edit' : 'New'} investment</h1>
+    </header>
+    <form class="p-4 space-y-4" onsubmit="return saveInvestment(event, ${isEdit ? inv.id : 'null'})">
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Name</label>
+        <input name="name" type="text" required value="${escapeHtml(inv?.name || '')}" placeholder="e.g. Meezan Stock Fund"
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Type</label>
+        <input name="type" type="text" value="${escapeHtml(inv?.type || '')}" placeholder="Stocks, Mutual Fund, Crypto, ..."
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Amount invested (PKR)</label>
+        <input name="invested" type="number" inputmode="decimal" step="0.01" min="0" required value="${inv?.invested ?? ''}"
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text" />
+      </div>
+      ${!isEdit ? `
+      <div>
+        <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Current value (optional)</label>
+        <input name="currentValue" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Same as invested if blank"
+               class="w-full bg-panel border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+      </div>` : ''}
+      <button type="submit" class="w-full bg-accent active:bg-accent-press text-white font-semibold py-3.5 rounded-xl">
+        ${isEdit ? 'Save changes' : 'Add investment'}
+      </button>
+    </form>
+  `;
+}
+
+async function saveInvestment(e, id) {
+  e.preventDefault();
+  const f = e.target;
+  const name = f.elements.name.value.trim();
+  const type = f.elements.type.value.trim();
+  const invested = parseFloat(f.elements.invested.value);
+  if (!name || !(invested >= 0)) return false;
+  if (id) {
+    await db.investments.update(id, { name, type, invested });
+    go('investment', { selectedInvestmentId: id });
+  } else {
+    const cv = f.elements.currentValue.value;
+    const currentValue = cv ? parseFloat(cv) : invested;
+    await db.investments.add({ name, type, invested, currentValue });
+    go('investments');
+  }
+  return false;
+}
+
+async function deleteInvestment(id) {
+  if (!confirm('Delete this investment and all its history?')) return;
+  await db.transaction('rw', db.investments, db.valuations, async () => {
+    await db.valuations.where('investmentId').equals(id).delete();
+    await db.investments.delete(id);
+  });
+  go('investments');
+}
+
+function openValuationDialog(invId) {
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `
+    <div class="fixed inset-0 bg-black/60 z-50 flex items-end" onclick="if(event.target===this) closeModal()">
+      <div data-modal class="bg-panel border-t border-line w-full rounded-t-2xl p-5 pb-8" style="padding-bottom: calc(2rem + env(safe-area-inset-bottom))">
+        <div class="w-10 h-1 bg-rail rounded-full mx-auto mb-4"></div>
+        <h2 class="font-semibold text-lg mb-4">Update current value</h2>
+        <form onsubmit="return saveValuation(event, ${invId})" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">New current value (PKR)</label>
+            <input name="value" type="number" inputmode="decimal" step="0.01" min="0" required autofocus
+                   class="w-full text-xl font-semibold bg-ink border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Date</label>
+            <input name="date" type="date" required value="${todayISO()}"
+                   class="w-full bg-ink border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-ink-mute uppercase tracking-wider mb-1.5">Note (optional)</label>
+            <input name="note" type="text" placeholder="e.g. monthly statement"
+                   class="w-full bg-ink border border-line rounded-xl px-4 py-3 focus:outline-none focus:border-accent text-ink-text placeholder:text-ink-faint" />
+          </div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="flex-1 bg-rail active:opacity-70 font-medium py-3 rounded-xl">Cancel</button>
+            <button type="submit" class="flex-1 bg-accent active:bg-accent-press text-white font-semibold py-3 rounded-xl">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+}
+
+function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+async function saveValuation(e, invId) {
+  e.preventDefault();
+  const f = e.target;
+  const value = parseFloat(f.elements.value.value);
+  const date = f.elements.date.value;
+  const note = f.elements.note.value.trim();
+  if (!(value >= 0) || !date) return false;
+  await db.transaction('rw', db.investments, db.valuations, async () => {
+    await db.valuations.add({ investmentId: invId, date, value, note });
+    await db.investments.update(invId, { currentValue: value });
+  });
+  closeModal();
+  render();
+  return false;
+}
+
+async function deleteValuation(id, invId) {
+  if (!confirm('Delete this entry?')) return;
+  await db.valuations.delete(id);
+  const remaining = await db.valuations.where('investmentId').equals(invId).toArray();
+  remaining.sort((a, b) => b.date.localeCompare(a.date));
+  if (remaining.length > 0) {
+    await db.investments.update(invId, { currentValue: remaining[0].value });
+  } else {
+    const inv = await db.investments.get(invId);
+    await db.investments.update(invId, { currentValue: inv.invested });
+  }
+  render();
+}
+
+// ============== SETTINGS ==============
+function renderSettings() {
+  return `
+    <header class="bg-ink-deep border-b border-line p-4">
+      <h1 class="text-lg font-semibold">More</h1>
+    </header>
+    <div class="p-4 space-y-3">
+      <div class="bg-panel border border-line rounded-xl overflow-hidden">
+        <button onclick="exportData()" class="w-full text-left px-4 py-3.5 active:bg-rail border-b border-line flex items-center justify-between">
+          <div>
+            <p class="font-medium">Export backup</p>
+            <p class="text-xs text-ink-mute">Download all data as JSON</p>
+          </div>
+          <span class="text-ink-faint">&rsaquo;</span>
+        </button>
+        <label class="block px-4 py-3.5 active:bg-rail cursor-pointer">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-medium">Import backup</p>
+              <p class="text-xs text-ink-mute">Restore data from JSON file</p>
+            </div>
+            <span class="text-ink-faint">&rsaquo;</span>
+          </div>
+          <input type="file" accept="application/json" class="hidden" onchange="importData(event)" />
+        </label>
+      </div>
+
+      <div class="bg-panel border border-line rounded-xl overflow-hidden">
+        <button onclick="wipeAll()" class="w-full text-left px-4 py-3.5 active:bg-neg/10 text-neg">
+          <p class="font-medium">Erase all data</p>
+          <p class="text-xs opacity-70">Cannot be undone</p>
+        </button>
+      </div>
+
+      <p class="text-center text-xs text-ink-faint pt-4">
+        Data lives only on this device. Back it up regularly.
+      </p>
+    </div>
+  `;
+}
+
+async function exportData() {
+  const data = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    transactions: await db.transactions.toArray(),
+    investments: await db.investments.toArray(),
+    valuations: await db.valuations.toArray()
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `budget-backup-${todayISO()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function importData(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data.transactions || !data.investments) throw new Error('Invalid file');
+    if (!confirm('This will REPLACE all current data with the backup. Continue?')) return;
+    await db.transaction('rw', db.transactions, db.investments, db.valuations, async () => {
+      await db.transactions.clear();
+      await db.investments.clear();
+      await db.valuations.clear();
+      if (data.transactions.length) await db.transactions.bulkAdd(data.transactions);
+      if (data.investments.length) await db.investments.bulkAdd(data.investments);
+      if (data.valuations?.length) await db.valuations.bulkAdd(data.valuations);
+    });
+    alert('Restored.');
+    go('dashboard');
+  } catch (err) {
+    alert('Could not import: ' + err.message);
+  }
+}
+
+async function wipeAll() {
+  if (!confirm('Erase ALL transactions, investments and history? This cannot be undone.')) return;
+  if (!confirm('Really erase everything?')) return;
+  await db.transaction('rw', db.transactions, db.investments, db.valuations, async () => {
+    await db.transactions.clear();
+    await db.investments.clear();
+    await db.valuations.clear();
+  });
+  go('dashboard');
+}
+
+// ============== NAV WIRING ==============
+document.getElementById('nav').addEventListener('click', e => {
+  const btn = e.target.closest('.nav-btn');
+  if (!btn) return;
+  go(btn.dataset.route);
+});
+
+// ============== SERVICE WORKER ==============
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW failed:', err));
+  });
+}
+
+render();
+</script>
+</body>
+</html>
